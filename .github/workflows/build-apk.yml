@@ -27,11 +27,12 @@ jobs:
       - name: Instalar dependencias
         run: npm install
 
-      - name: Compilar aplicación web
-        run: npm run build
-
-      - name: Sincronizar Capacitor con Android
-        run: npx cap sync android
+      - name: Preparar archivos web y plataforma Android
+        run: |
+          mkdir -p www
+          cp index.html *.js www/ 2>/dev/null || true
+          if [ ! -d "android" ]; then npx cap add android; fi
+          npx cap sync android
 
       - name: Dar permisos a Gradle
         run: chmod +x android/gradlew
