@@ -1,0 +1,32 @@
+name: Generar Llave Keystore
+
+on:
+  workflow_dispatch:
+
+jobs:
+  crear-llave:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configurar Java JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Crear archivo keystore
+        run: |
+          keytool -genkey -v \
+            -keystore ganadero-pro-key.jks \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -alias ganadero-key \
+            -storepass Ganadero2026Pro \
+            -keypass Ganadero2026Pro \
+            -dname "CN=Alexander, OU=Desarrollo, O=GanaderoPro, L=Cobija, ST=Pando, C=BO"
+
+      - name: Subir llave para descargar
+        uses: actions/upload-artifact@v4
+        with:
+          name: mi-llave-secreta
+          path: ganadero-pro-key.jks
