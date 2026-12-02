@@ -27,7 +27,7 @@ jobs:
           java-version: '17'
 
       - name: Instalar dependencias
-  run: npm install && npm install -D typescript
+        run: npm install && npm install -D typescript
 
     
 
