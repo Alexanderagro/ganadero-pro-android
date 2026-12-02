@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android Release
 
 on:
   push:
@@ -16,11 +16,9 @@ jobs:
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
-               node-version: '22'
-   
+          node-version: '22'
 
-
-      - name: Configurar Java JDK 2
+      - name: Configurar Java JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
@@ -28,8 +26,6 @@ jobs:
 
       - name: Instalar dependencias
         run: npm install && npm install -D typescript
-
-    
 
       - name: Preparar archivos web y plataforma Android
         run: |
@@ -41,11 +37,40 @@ jobs:
       - name: Dar permisos a Gradle
         run: chmod +x android/gradlew
 
-      - name: Generar APK de prueba (Debug)
-        run: cd android && ./gradlew assembleDebug
+      - name: Compilar APK y AAB de producción
+        run: |
+          cd android
+          ./gradlew assembleRelease bundleRelease
 
-      - name: Subir APK generado
+      - name: Firmar APK para instalar
+        uses: r0adkll/sign-android-release@v1
+        id: sign_apk
+        with:
+          releaseDirectory: android/app/build/outputs/apk/release
+          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
+          alias: ${{ secrets.ALIAS }}
+          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Firmar AAB para Google Play Store
+        uses: r0adkll/sign-android-release@v1
+        id: sign_aab
+        with:
+          releaseDirectory: android/app/build/outputs/bundle/release
+          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
+          alias: ${{ secrets.ALIAS }}
+          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Subir APK Firmado
         uses: actions/upload-artifact@v4
         with:
-          name: ganadero-pro-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: ganadero-pro-APK-firmado
+          path: ${{ steps.sign_apk.outputs.signedReleaseFile }}
+
+      - name: Subir AAB Firmado (Play Store)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ganadero-pro-AAB-playstore
+          path: ${{ steps.sign_aab.outputs.signedReleaseFile }}
+
