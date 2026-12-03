@@ -42,3 +42,34 @@ jobs:
           cd android
           ./gradlew assembleRelease bundleRelease
 
+      - name: Firmar APK
+        uses: r0adkll/sign-android-release@v1
+        id: sign_apk
+        with:
+          releaseDirectory: android/app/build/outputs/apk/release
+          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
+          alias: ${{ secrets.ALIAS }}
+          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Firmar AAB PARA PLAY STORE
+        uses: r0adkll/sign-android-release@v1
+        id: sign_aab
+        with:
+          releaseDirectory: android/app/build/outputs/bundle/release
+          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
+          alias: ${{ secrets.ALIAS }}
+          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Subir APK Firmado
+        uses: actions/upload-artifact@v4
+        with:
+          name: ganadero‑pro‑APK‑firmado
+          path: ${{ steps.sign_apk.outputs.signedReleaseFile }}
+
+      - name: Subir AAB Firmado
+        uses: actions/upload-artifact@v4
+        with:
+          name: ganadero‑pro‑AAB‑playstore
+          path: ${{ steps.sign_aab.outputs.signedReleaseFile }}
