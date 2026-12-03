@@ -1,4 +1,4 @@
-name: Build Android Release Para Play Store
+name: Build Android Release
 
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Instalar dependencias npm
+      - name: Instalar dependencias
         run: npm install && npm install -D typescript
 
       - name: Preparar archivos web y Capacitor
@@ -37,37 +37,8 @@ jobs:
       - name: Dar permisos a Gradle
         run: chmod +x android/gradlew
 
-      - name: Decodificar el Keystore (TU UPLOAD KEY)
-        env:
-          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY }}
-        run: |
-          KEYSTORE_PATH=${{ github.workspace }}/upload_key.jks
-          echo "$SIGNING_KEY_BASE64" | tr -d '\n\r' | base64 -d > "$KEYSTORE_PATH"
-          ls -la "$KEYSTORE_PATH"
-          echo "✅ Archivo keystore creado correctamente"
-
-      - name: Compilar y FIRMAR AAB + APK MEDIANTE GRADLE
-        env:
-          KEYSTORE_PATH: ${{ github.workspace }}/upload_key.jks
-          KEYSTORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Compilar APK y AAB SIN FIRMAR
         run: |
           cd android
-          ./gradlew bundleRelease assembleRelease \
-            -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          ./gradlew assembleRelease bundleRelease
 
-      - name: Subir AAB (EL QUE VAS A SUBIR A PLAY CONSOLE)
-        uses: actions/upload-artifact@v4
-        with:
-          name: AAB_PARA_PLAY_STORE
-          path: android/app/build/outputs/bundle/release/app-release.aab
-
-      - name: Subir APK (para pruebas)
-        uses: actions/upload-artifact@v4
-        with:
-          name: APK_PRUEBA
-          path: android/app/build/outputs/apk/release/app-release.apk
