@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+env:
+  BUILD_TOOLS_VERSION: "34.0.0"
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,6 +27,12 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Instalar Android SDK y Build Tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools, platforms;android-34, build-tools;${{ env.BUILD_TOOLS_VERSION }}"
+          accept-android-sdk-licenses: true
+
       - name: Instalar dependencias
         run: npm install && npm install -D typescript
 
@@ -42,34 +51,52 @@ jobs:
           cd android
           ./gradlew assembleRelease bundleRelease
 
-      - name: Firmar APK
-        uses: r0adkll/sign-android-release@v1
-        id: sign_apk
-        with:
-          releaseDirectory: android/app/build/outputs/apk/release
-          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
-          alias: ${{ secrets.ALIAS }}
-          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
+      - name: Decodificar Keystore
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY }}
+        run: |
+          echo "$SIGNING_KEY_BASE64" | tr -d '\n\r' | base64 -d > $GITHUB_WORKSPACE/upload_key.jks
+          ls -la $GITHUB_WORKSPACE
 
-      - name: Firmar AAB PARA PLAY STORE
-        uses: r0adkll/sign-android-release@v1
-        id: sign_aab
-        with:
-          releaseDirectory: android/app/build/outputs/bundle/release
-          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
-          alias: ${{ secrets.ALIAS }}
-          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
+      - name: Obtener rutas de los archivos generados
+        id: get_files
+        run: |
+          APK_UNSIGNED=$(find android/app/build/outputs/apk/release -name "*.apk" | head -1)
+          AAB_UNSIGNED=$(find android/app/build/outputs/bundle/release -name "*.aab" | head -1)
+          echo "APK_UNSIGNED=$APK_UNSIGNED" >> $GITHUB_OUTPUT
+          echo "AAB_UNSIGNED=$AAB_UNSIGNED" >> $GITHUB_OUTPUT
+
+      - name: Firmar APK (apksigner oficial Google)
+        id: sign_apk
+        env:
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          APK_SIGNED=$GITHUB_WORKSPACE/app-release-signed.apk
+          apksigner sign \
+            --ks $GITHUB_WORKSPACE/upload_key.jks \
+            --ks-key-alias "$ALIAS" \
+            --ks-pass pass:"$KEY_STORE_PASSWORD" \
+            --key-pass pass:"$KEY_PASSWORD" \
+            --out "$APK_SIGNED" ${{ steps.get_files.outputs.APK_UNSIGNED }}
+          echo "SIGNED_APK=$APK_SIGNED" >> $GITHUB_OUTPUT
+
+      - name: Copiar AAB (el AAB se sube a Play Console, normalmente la firma definitiva la hace Google)
+        id: prepare_aab
+        run: |
+          AAB_FINAL=$GITHUB_WORKSPACE/app-release.aab
+          cp ${{ steps.get_files.outputs.AAB_UNSIGNED }} "$AAB_FINAL"
+          echo "AAB_FINAL=$AAB_FINAL" >> $GITHUB_OUTPUT
 
       - name: Subir APK Firmado
         uses: actions/upload-artifact@v4
         with:
-          name: ganadero‑pro‑APK‑firmado
-          path: ${{ steps.sign_apk.outputs.signedReleaseFile }}
+          name: ganadero-pro-APK-firmado
+          path: ${{ steps.sign_apk.outputs.SIGNED_APK }}
 
-      - name: Subir AAB Firmado
+      - name: Subir AAB para Play Store
         uses: actions/upload-artifact@v4
         with:
-          name: ganadero‑pro‑AAB‑playstore
-          path: ${{ steps.sign_aab.outputs.signedReleaseFile }}
+          name: ganadero-pro-AAB-playstore
+          path: ${{ steps.prepare_aab.outputs.AAB_FINAL }}
