@@ -41,21 +41,24 @@ jobs:
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY }}
         run: |
-          echo "$SIGNING_KEY_BASE64" | base64 -d > $GITHUB_WORKSPACE/upload_key.jks
+          KEYSTORE_PATH=${{ github.workspace }}/upload_key.jks
+          echo "$SIGNING_KEY_BASE64" | tr -d '\n\r' | base64 -d > "$KEYSTORE_PATH"
+          ls -la "$KEYSTORE_PATH"
+          echo "✅ Archivo keystore creado correctamente"
 
-      - name: Compilar y FIRMAR AAB + APK MEDIANTE GRADLE (FORMA OFICIAL RECOMENDADA POR GOOGLE)
+      - name: Compilar y FIRMAR AAB + APK MEDIANTE GRADLE
         env:
-          ANDROID_KEYSTORE_FILE: $GITHUB_WORKSPACE/upload_key.jks
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PATH: ${{ github.workspace }}/upload_key.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           cd android
           ./gradlew bundleRelease assembleRelease \
-            -Pandroid.injected.signing.store.file="$ANDROID_KEYSTORE_FILE" \
-            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 
       - name: Subir AAB (EL QUE VAS A SUBIR A PLAY CONSOLE)
         uses: actions/upload-artifact@v4
@@ -68,4 +71,3 @@ jobs:
         with:
           name: APK_PRUEBA
           path: android/app/build/outputs/apk/release/app-release.apk
-
