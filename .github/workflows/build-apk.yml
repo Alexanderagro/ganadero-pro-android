@@ -1,4 +1,4 @@
-name: Build Android Release
+name: Build Android Release Para Play Store
 
 on:
   push:
@@ -24,10 +24,10 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Instalar dependencias
+      - name: Instalar dependencias npm
         run: npm install && npm install -D typescript
 
-      - name: Preparar archivos web y plataforma Android
+      - name: Preparar archivos web y Capacitor
         run: |
           mkdir -p www
           cp index.html *.js www/ 2>/dev/null || true
@@ -37,40 +37,35 @@ jobs:
       - name: Dar permisos a Gradle
         run: chmod +x android/gradlew
 
-      - name: Compilar APK y AAB de producción
+      - name: Decodificar el Keystore (TU UPLOAD KEY)
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY }}
+        run: |
+          echo "$SIGNING_KEY_BASE64" | base64 -d > $GITHUB_WORKSPACE/upload_key.jks
+
+      - name: Compilar y FIRMAR AAB + APK MEDIANTE GRADLE (FORMA OFICIAL RECOMENDADA POR GOOGLE)
+        env:
+          ANDROID_KEYSTORE_FILE: $GITHUB_WORKSPACE/upload_key.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           cd android
-          ./gradlew assembleRelease bundleRelease
+          ./gradlew bundleRelease assembleRelease \
+            -Pandroid.injected.signing.store.file="$ANDROID_KEYSTORE_FILE" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
 
-      - name: Firmar APK para instalar
-        uses: r0adkll/sign-android-release@v1
-        id: sign_apk
-        with:
-          releaseDirectory: android/app/build/outputs/apk/release
-          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
-          alias: ${{ secrets.ALIAS }}
-          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
-
-      - name: Firmar AAB para Google Play Store
-        uses: r0adkll/sign-android-release@v1
-        id: sign_aab
-        with:
-          releaseDirectory: android/app/build/outputs/bundle/release
-          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
-          alias: ${{ secrets.ALIAS }}
-          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
-
-      - name: Subir APK Firmado
+      - name: Subir AAB (EL QUE VAS A SUBIR A PLAY CONSOLE)
         uses: actions/upload-artifact@v4
         with:
-          name: ganadero-pro-APK-firmado
-          path: ${{ steps.sign_apk.outputs.signedReleaseFile }}
+          name: AAB_PARA_PLAY_STORE
+          path: android/app/build/outputs/bundle/release/app-release.aab
 
-      - name: Subir AAB Firmado (Play Store)
+      - name: Subir APK (para pruebas)
         uses: actions/upload-artifact@v4
         with:
-          name: ganadero-pro-AAB-playstore
-          path: ${{ steps.sign_aab.outputs.signedReleaseFile }}
+          name: APK_PRUEBA
+          path: android/app/build/outputs/apk/release/app-release.apk
 
