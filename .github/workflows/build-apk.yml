@@ -13,6 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Descargar codigo
@@ -23,19 +24,35 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Configurar Java JDK 21
+      - name: Configurar Java JDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Instalar dependencias
-        run: npm install
+        run: |
+          npm install --legacy-peer-deps
+          npm install --save-dev typescript --legacy-peer-deps
+
+      - name: Verificar TypeScript y Capacitor
+        run: |
+          npx tsc --version
+          npx cap --version
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v4
         with:
+          packages: 'platform-tools'
           accept-android-sdk-licenses: true
+
+      - name: Preparar archivos web
+        run: |
+          if [ ! -f www/index.html ] && [ -f index.html ]; then
+            mkdir -p www
+            cp index.html www/index.html
+          fi
+          test -f www/index.html
 
       - name: Crear proyecto Android
         run: |
@@ -50,7 +67,8 @@ jobs:
         run: chmod +x android/gradlew
 
       - name: Compilar APK
-        run: cd android && ./gradlew assembleDebug
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Guardar APK
         uses: actions/upload-artifact@v4
@@ -58,3 +76,4 @@ jobs:
           name: GANADERO-PRO-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
