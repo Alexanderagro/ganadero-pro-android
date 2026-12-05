@@ -1,19 +1,21 @@
-name: Build Android Release
+
+name: Build Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
   workflow_dispatch:
 
-env:
-  BUILD_TOOLS_VERSION: "34.0.0"
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Descargar código
+      - name: Descargar codigo
         uses: actions/checkout@v4
 
       - name: Configurar Node.js
@@ -24,79 +26,46 @@ jobs:
       - name: Configurar Java JDK 21
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '21'
 
-      - name: Instalar Android SDK y Build Tools
-        uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools, platforms;android-34, build-tools;${{ env.BUILD_TOOLS_VERSION }}"
-          accept-android-sdk-licenses: true
-
       - name: Instalar dependencias
-        run: npm install && npm install -D typescript
+        run: npm install
 
-      - name: Preparar archivos web y Capacitor
+      - name: Preparar archivos de la aplicacion
         run: |
           mkdir -p www
-          cp index.html *.js www/ 2>/dev/null || true
-          if [ ! -d "android" ]; then npx cap add android; fi
-          npx cap sync android
+          if [ -f index.html ]; then
+            cp index.html www/index.html
+          fi
+          if [ -f native-notifications.js ]; then
+            cp native-notifications.js www/native-notifications.js
+          fi
+          test -f www/index.html
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+
+      - name: Crear proyecto Android
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
+      - name: Sincronizar Capacitor
+        run: npx cap sync android
 
       - name: Dar permisos a Gradle
         run: chmod +x android/gradlew
 
-      - name: Compilar APK y AAB SIN FIRMAR
-        run: |
-          cd android
-          ./gradlew assembleRelease bundleRelease
+      - name: Compilar APK
+        run: cd android && ./gradlew assembleDebug
 
-      - name: Decodificar Keystore
-        env:
-          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY }}
-        run: |
-          echo "$SIGNING_KEY_BASE64" | tr -d '\n\r' | base64 -d > $GITHUB_WORKSPACE/upload_key.jks
-          ls -la $GITHUB_WORKSPACE
-
-      - name: Obtener rutas de los archivos generados
-        id: get_files
-        run: |
-          APK_UNSIGNED=$(find android/app/build/outputs/apk/release -name "*.apk" | head -1)
-          AAB_UNSIGNED=$(find android/app/build/outputs/bundle/release -name "*.aab" | head -1)
-          echo "APK_UNSIGNED=$APK_UNSIGNED" >> $GITHUB_OUTPUT
-          echo "AAB_UNSIGNED=$AAB_UNSIGNED" >> $GITHUB_OUTPUT
-
-      - name: Firmar APK (apksigner oficial Google)
-        id: sign_apk
-        env:
-          ALIAS: ${{ secrets.ALIAS }}
-          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          APK_SIGNED=$GITHUB_WORKSPACE/app-release-signed.apk
-          apksigner sign \
-            --ks $GITHUB_WORKSPACE/upload_key.jks \
-            --ks-key-alias "$ALIAS" \
-            --ks-pass pass:"$KEY_STORE_PASSWORD" \
-            --key-pass pass:"$KEY_PASSWORD" \
-            --out "$APK_SIGNED" ${{ steps.get_files.outputs.APK_UNSIGNED }}
-          echo "SIGNED_APK=$APK_SIGNED" >> $GITHUB_OUTPUT
-
-      - name: Copiar AAB (el AAB se sube a Play Console, normalmente la firma definitiva la hace Google)
-        id: prepare_aab
-        run: |
-          AAB_FINAL=$GITHUB_WORKSPACE/app-release.aab
-          cp ${{ steps.get_files.outputs.AAB_UNSIGNED }} "$AAB_FINAL"
-          echo "AAB_FINAL=$AAB_FINAL" >> $GITHUB_OUTPUT
-
-      - name: Subir APK Firmado
+      - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
-          name: ganadero-pro-APK-firmado
-          path: ${{ steps.sign_apk.outputs.SIGNED_APK }}
-
-      - name: Subir AAB para Play Store
-        uses: actions/upload-artifact@v4
-        with:
-          name: ganadero-pro-AAB-playstore
-          path: ${{ steps.prepare_aab.outputs.AAB_FINAL }}
+          name: GANADERO-PRO-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
